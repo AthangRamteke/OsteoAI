@@ -6,12 +6,12 @@ OsteoAI FastAPI application entry point.
 """
 
 import logging
-import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import input_limits, security
 from app.db import close_pool, is_configured, ping
 from app.routers import predict
 from app.routers import document_extract
@@ -61,6 +61,14 @@ async def lifespan(_: FastAPI):
 
     _use_uvicorn_handlers()
 
+    logger.info(
+        "OsteoAI mode: %s (CORS origins: %s%s; API docs %s)",
+        security.app_env(),
+        ", ".join(_cors["allow_origins"]),
+        " + localhost (any port)" if _cors["allow_origin_regex"] else "",
+        "enabled" if security.is_development() else "disabled",
+    )
+
     if not is_configured():
         logger.warning(
             "DATABASE_URL not set - assessments will not be persisted."
@@ -87,27 +95,26 @@ app = FastAPI(
         "medical diagnosis, and have not been clinically validated."
     ),
     version=MODEL_VERSION,
+    # R4: no /docs, /redoc, /openapi.json in production mode.
+    **security.docs_settings(),
 )
 
-# Development CORS: any port on the local machine.
-#
-# Vite picks the next free port when 5173 is taken (5174, 5175, ...),
-# and a fixed list silently blocks every API call from that origin,
-# which the browser reports only as "Failed to fetch".
-#
-# Deployed frontend: any *.vercel.app URL (production + preview deploys),
-# plus an optional comma-separated CORS_ORIGINS for a custom domain.
+# R7/R11/R12: body-size cap, generic 500s, security headers.
+# Installed before CORS so CORS stays the outermost middleware.
+security.install(app)
+# R6: readable 422 message for out-of-range answers; other 422s unchanged.
+input_limits.install(app)
+
+# R3 CORS. Production: only the exact production Vercel origins (or exact
+# https origins from CORS_ORIGINS). Development mode (OSTEOAI_ENV=development)
+# additionally allows localhost/127.0.0.1 on any port, because Vite picks
+# the next free port when 5173 is taken.
+_cors = security.cors_settings()
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        o.strip()
-        for o in os.environ.get("CORS_ORIGINS", "").split(",")
-        if o.strip()
-    ],
-    allow_origin_regex=(
-        r"http://(localhost|127\.0\.0\.1)(:\d+)?"
-        r"|https://[a-z0-9-]+\.vercel\.app"
-    ),
+    allow_origins=_cors["allow_origins"],
+    allow_origin_regex=_cors["allow_origin_regex"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
