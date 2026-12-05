@@ -59,8 +59,9 @@ def extract_text(filename: str, content: bytes) -> tuple[str, str, list[str]]:
         try:
             reader = PdfReader(BytesIO(content))
         except Exception as exc:
+            # R11: library error text stays in the server log (logged by the router).
             raise DocumentExtractionError(
-                f"Unable to read the PDF: {exc}"
+                "Unable to read the PDF. The file may be damaged or password-protected."
             ) from exc
 
         pages: list[str] = []
@@ -87,7 +88,7 @@ def extract_text(filename: str, content: bytes) -> tuple[str, str, list[str]]:
             document = Document(BytesIO(content))
         except Exception as exc:
             raise DocumentExtractionError(
-                f"Unable to read the DOCX file: {exc}"
+                "Unable to read the DOCX file. The file may be damaged."
             ) from exc
 
         parts: list[str] = []
@@ -129,7 +130,7 @@ def extract_text(filename: str, content: bytes) -> tuple[str, str, list[str]]:
                 "Image OCR needs the Tesseract OCR engine installed and available on PATH."
             ) from exc
         raise DocumentExtractionError(
-            f"Unable to process the image: {exc}"
+            "Unable to process the image. The file may be damaged or in an unsupported format."
         ) from exc
 
 

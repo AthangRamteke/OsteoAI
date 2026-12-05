@@ -25,6 +25,7 @@ from app.db import DatabaseUnavailable
 from app.db.assessments import save_assessment
 from app.routers.auth import optional_user
 from app.schemas import PatientFeatures, PredictionResponse
+from app.security import generic_error_detail, log_internal_error
 from app.services.predictor import predict_patient
 
 logger = logging.getLogger("osteoai.predict")
@@ -41,8 +42,11 @@ def predict(
 
     try:
         result = predict_patient(features)
-    except Exception as exc:  # defensive: never let a bad row 500 without context
-        raise HTTPException(status_code=500, detail=f"Prediction failed: {exc}") from exc
+    except Exception as exc:  # defensive: details go to the server log only (R11)
+        ref = log_internal_error("predict", exc)
+        raise HTTPException(
+            status_code=500, detail=generic_error_detail("Prediction failed.", ref)
+        ) from exc
 
     assessment_id: int | None = None
 

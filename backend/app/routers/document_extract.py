@@ -8,8 +8,11 @@ assessment candidates for review. It does not call the ML model.
 =======================================================================
 """
 
+import logging
+
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
+from app.security import generic_error_detail, log_internal_error
 from app.services.document_extractor import (
     DocumentExtractionError,
     analyze_document,
@@ -42,15 +45,22 @@ async def extract_document(
         return result
 
     except DocumentExtractionError as exc:
+        if exc.__cause__ is not None:
+            # R11: keep the underlying library error server-side only.
+            logging.getLogger("osteoai.document").warning(
+                "Document extraction rejected (%s)", type(exc.__cause__).__name__,
+                exc_info=exc.__cause__,
+            )
         raise HTTPException(
             status_code=422,
             detail=str(exc),
         ) from exc
 
     except Exception as exc:
+        ref = log_internal_error("extract_document", exc)
         raise HTTPException(
             status_code=500,
-            detail=f"Document extraction failed: {exc}",
+            detail=generic_error_detail("Document extraction failed.", ref),
         ) from exc
 
     finally:
