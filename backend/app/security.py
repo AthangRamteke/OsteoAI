@@ -1,7 +1,8 @@
 """
 security.py
 =======================================================================
-Deployment hardening for the OsteoAI API (v1.1 hardening, R3/R4/R7/R11/R12).
+Deployment hardening for the OsteoAI API (v1.1 hardening, R3/R4/R5/R7/R11/R12).
+R5 rate limiting lives in app/rate_limit.py and is wired in install().
 
 Run mode
 --------
@@ -203,7 +204,7 @@ class _BodyTooLarge(HTTPException):
         super().__init__(status_code=413, detail="Request body is too large.")
 
 
-async def _send_json(send, status: int, body: dict) -> None:
+async def _send_json(send, status: int, body: dict, extra_headers: list | None = None) -> None:
     import json
 
     payload = json.dumps(body).encode("utf-8")
@@ -214,6 +215,7 @@ async def _send_json(send, status: int, body: dict) -> None:
             "headers": [
                 (b"content-type", b"application/json"),
                 (b"content-length", str(len(payload)).encode()),
+                *(extra_headers or []),
                 *_SECURITY_HEADERS,
             ],
         }
@@ -345,6 +347,10 @@ def install(app: FastAPI) -> None:
     frontend can read 413/4xx/5xx error bodies.
     """
 
+    from app.rate_limit import RateLimitMiddleware
+
     app.add_exception_handler(Exception, _unhandled_exception)
+    # R5: innermost, so 429s still get the body-size check, security headers and CORS.
+    app.add_middleware(RateLimitMiddleware)
     app.add_middleware(BodySizeLimitMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
