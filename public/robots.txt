@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /history
+Disallow: /assessment
+Disallow: /assistant
+Disallow: /simulator
+Disallow: /find-doctor
+Disallow: /forecast
+Disallow: /knowledge
+
+Sitemap: https://osteo-ai-ten.vercel.app/sitemap.xml
