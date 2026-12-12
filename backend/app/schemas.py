@@ -7,7 +7,10 @@ Pydantic request/response models for the OsteoAI /api/predict endpoint.
 
 from typing import List, Optional
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+from pydantic_core import PydanticCustomError
+
+from app.input_limits import ERROR_TYPE, check_features
 
 
 class PatientFeatures(BaseModel):
@@ -127,6 +130,15 @@ class PatientFeatures(BaseModel):
         None,
         description="Sedentary minutes per day",
     )
+
+    @model_validator(mode="after")
+    def _plausible_values(self):
+        # R6: reject impossible answers with a readable message (app/input_limits.py).
+        messages = check_features(self.model_dump())
+        if messages:
+            detail = " ".join(messages)
+            raise PydanticCustomError(ERROR_TYPE, "{detail}", {"detail": detail})
+        return self
 
 
 class SHAPExplanation(BaseModel):

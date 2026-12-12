@@ -10,13 +10,16 @@ from pydantic import BaseModel, ConfigDict, Field
 class SimulationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    # R7: the model has 22 inputs; 64 keys leaves ample headroom.
     base_payload: dict[str, Any] = Field(
         ...,
+        max_length=64,
         description="The patient's current model input row.",
     )
 
     changes: dict[str, Any] = Field(
         ...,
+        max_length=64,
         description="Adjustable inputs to override for the hypothetical run.",
     )
 

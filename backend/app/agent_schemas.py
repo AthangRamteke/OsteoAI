@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+# R7: the app sends the current result, <=10 summarised history items and
+# extracted document fields - a few KB in practice.
+MAX_CONTEXT_BYTES = 128 * 1024
 
 
 class AgentChatRequest(BaseModel):
@@ -34,6 +39,15 @@ class AgentChatRequest(BaseModel):
             "result and assessment data needed by a tool."
         ),
     )
+
+    @field_validator("context")
+    @classmethod
+    def _bounded_context(cls, value: dict[str, Any] | None):
+        if value is not None:
+            size = len(json.dumps(value, ensure_ascii=False, default=str).encode("utf-8"))
+            if size > MAX_CONTEXT_BYTES:
+                raise ValueError(f"context is too large (max {MAX_CONTEXT_BYTES // 1024} KB)")
+        return value
 
 
 class AgentReminder(BaseModel):

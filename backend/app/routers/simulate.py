@@ -12,6 +12,8 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
+from app.input_limits import check_features
+from app.security import generic_error_detail, log_internal_error
 from app.services.predictor import predict_patient
 from app.simulate_schemas import SimulationRequest, SimulationResponse
 
@@ -81,13 +83,20 @@ def simulate(payload: SimulationRequest) -> SimulationResponse:
         except (TypeError, ValueError, ZeroDivisionError):
             pass
 
+    # R6: same plausible-value limits as /api/predict, one readable message.
+    out_of_range = check_features(base)
+    out_of_range += [m for m in check_features(simulated_payload) if m not in out_of_range]
+    if out_of_range:
+        raise HTTPException(status_code=422, detail=" ".join(out_of_range))
+
     try:
         baseline = predict_patient(base)
         simulated = predict_patient(simulated_payload)
     except Exception as exc:
+        ref = log_internal_error("simulate", exc)
         raise HTTPException(
             status_code=500,
-            detail=f"Simulation failed: {exc}",
+            detail=generic_error_detail("Simulation failed.", ref),
         ) from exc
 
     delta = (
